@@ -49,7 +49,7 @@ class Network:
             arrays[f"W{i}"] = W
             arrays[f"b{i}"] = b
         with open(path, "wb") as f:  # keeps the exact file name given
-            np.savez(f, **arrays)
+            np.savez(f, **arrays, allow_pickle=False)
 
     @classmethod
     def load(cls, path=MODEL_PATH):
@@ -83,7 +83,8 @@ class Network:
         delta = probs.copy()
         delta[np.arange(len(y)), y] -= 1  # softmax + cross-entropy gradient
         delta /= len(y)
-        gW, gb = [None] * len(self.W), [None] * len(self.b)
+        gW = [np.empty_like(w) for w in self.W]
+        gb = [np.empty_like(b) for b in self.b]
         for i in reversed(range(len(self.W))):
             gW[i] = layers[i].T @ delta
             gb[i] = delta.sum(axis=0)
@@ -112,6 +113,7 @@ def shift(batch, rng):
 def train(name, net, data, epochs=10, lr=0.1, momentum=0.0, augment=False):
     x, y, xt, yt = data
     start = time.perf_counter()
+    first = None
     for epoch in range(epochs):
         order = net.rng.permutation(len(x))
         rate = lr * (0.85 ** epoch)
@@ -122,6 +124,8 @@ def train(name, net, data, epochs=10, lr=0.1, momentum=0.0, augment=False):
             net.step(*net.backward(layers, probs, y[idx]), rate, momentum)
         if epoch == 0:
             first = net.accuracy(xt, yt)
+    if first is None:
+        raise ValueError("epochs must be at least 1")
     seconds = time.perf_counter() - start
     params = sum(w.size for w in net.W) + sum(b.size for b in net.b)
     print(f"{name:32s} params={params:>7,}  epoch1={first:.2%}  "
